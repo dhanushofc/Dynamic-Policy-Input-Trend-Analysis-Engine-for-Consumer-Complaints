@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Policy Insights & Trend Analysis Engine</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="app.css">
+    <!-- Chart.js CDN for interactive trend visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="app.js"></script>
+</head>
+<body>
+    <div id="file-protocol-warning" class="warning-banner" style="display: none;">
+        ⚠️ WARNING: index.html opened directly via file://. Browser security policies block local API requests. Start the server (<code>python app.py</code>) and visit <a href="http://127.0.0.1:8000" style="color: white; text-decoration: underline;">http://127.0.0.1:8000</a> instead.
+    </div>
+    <div class="dashboard-container">
+        <!-- Sidebar / Header Section -->
+        <header class="sidebar-header">
+            <div class="logo-area">
+                <span class="logo-icon">▲</span>
+                <div>
+                    <h1>CEPD Engine</h1>
+                    <p class="subtitle">Policy & Trend Analytics</p>
+                </div>
+            </div>
+            <nav class="nav-links">
+                <a href="#" class="active" id="nav-dash">Dashboard</a>
+                <a href="#complaints-card" id="nav-logs">Complaints Log</a>
+            </nav>
+            <div class="sidebar-policy-controls" style="border-top: 1px solid var(--border-color); padding-top: 12px; margin-top: 4px; display: flex; flex-direction: column; gap: 10px;">
+                <span class="subtitle" style="font-size: 10px; color: var(--text-secondary); letter-spacing: 0.5px;">Policy Settings</span>
+                <div class="control-group" style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between;">
+                        <span>Z-Score Limit</span>
+                        <span id="val-zscore" style="font-weight: 600; color: var(--color-banking);">2.0</span>
+                    </label>
+                    <input type="range" id="slider-zscore" min="1.0" max="3.0" step="0.1" value="2.0" style="accent-color: var(--color-banking); cursor: pointer; width: 100%;">
+                </div>
+                <div class="control-group" style="display: flex; flex-direction: column; gap: 4px;">
+                    <label style="font-size: 11px; color: var(--text-secondary); display: flex; justify-content: space-between;">
+                        <span>Min Spike Vol</span>
+                        <span id="val-minvol" style="font-weight: 600; color: var(--color-banking);">3</span>
+                    </label>
+                    <input type="range" id="slider-minvol" min="1" max="10" step="1" value="3" style="accent-color: var(--color-banking); cursor: pointer; width: 100%;">
+                </div>
+            </div>
+            <div class="system-status">
+                <div class="status-indicator online"></div>
+                <span>Server Online (Port 8000)</span>
+            </div>
+            <div class="sidebar-action">
+                <button id="btn-seed" class="btn btn-secondary">⚡ Seed Mock Data</button>
+            </div>
+        </header>
+
+        <!-- Main Dashboard View -->
+        <main class="main-content">
+            <!-- Top Metric Stats Header -->
+            <section class="stats-row">
+                <div class="stat-card">
+                    <span class="stat-title">Ingested Complaints</span>
+                    <h2 id="stat-total">0</h2>
+                    <span class="stat-meta">Historical cumulative</span>
+                </div>
+                <div class="stat-card alert-glow">
+                    <span class="stat-title">Active Anomaly Spikes</span>
+                    <h2 id="stat-anomalies" class="text-danger">0</h2>
+                    <span class="stat-meta">Z-score > 2.0 flags</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Resolution Rate</span>
+                    <h2 id="stat-resolution">0%</h2>
+                    <div class="progress-bar-bg"><div id="resolution-progress" class="progress-bar" style="width: 0%"></div></div>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-title">Pending Action Items</span>
+                    <h2 id="stat-pending">0</h2>
+                    <span class="stat-meta">Requires policy response</span>
+                </div>
+            </section>
+
+            <!-- Alerts Banner Ticker -->
+            <section class="alerts-ticker-container" id="alerts-ticker-container" style="display: none;">
+                <div class="ticker-title">⚠️ SYSTEMIC RISKS DETECTED:</div>
+                <div class="ticker-viewport">
+                    <div class="ticker-content" id="alerts-ticker">
+                        <!-- Ticker elements injected dynamically -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- Grid Layout for Charts & Forms -->
+            <div class="dashboard-grid">
+                <!-- Column 1: Input Form and Recent Logs -->
+                <div class="grid-col flex-col">
+                    <!-- Complaint Ingestion Form -->
+                    <div class="card glass">
+                        <div class="card-header">
+                            <h3>📥 Ingest New Complaint</h3>
+                            <span class="tag-accent">Real-Time NLP Classification</span>
+                        </div>
+                        <form id="complaint-form" class="form-body">
+                            <textarea id="complaint-text" placeholder="Type or paste consumer complaint text here... (e.g. 'I noticed an unauthorized charge of $150 on my credit card last night. The bank hasn't updated my transaction log.')" required></textarea>
+                            <button type="submit" class="btn btn-primary">Process & Classify</button>
+                        </form>
+                        <div id="classification-result" class="result-box" style="display: none;">
+                            <h4>Classification Output:</h4>
+                            <div class="result-tags">
+                                <div><span class="tag-label">Dept:</span> <span id="res-dept" class="badge"></span></div>
+                                <div><span class="tag-label">Category:</span> <span id="res-cat" class="badge"></span></div>
+                                <div><span class="tag-label">Severity:</span> <span id="res-sev" class="badge"></span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recent Complaints Log -->
+                    <div class="card glass flex-fill" id="complaints-card">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
+                            <h3>📋 Recent Ingested Matters</h3>
+                            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                                <input type="text" id="log-search" placeholder="🔍 Search complaints..." style="padding: 4px 10px; font-size: 11px; border-radius: 6px; border: 1px solid var(--border-color); background: #0b0f14; color: var(--text-primary); outline: none; width: 150px;">
+                                <a href="#complaints-card" class="view-all-link">View All</a>
+                                <button id="btn-export" class="btn btn-secondary" style="padding: 4px 10px; font-size: 11px;">📥 Export CSV</button>
+                            </div>
+                        </div>
+                        <div class="complaints-list-wrapper">
+                            <table class="data-table">
+                               <thead>
+                                   <tr>
+                                       <th>Timestamp</th>
+                                       <th>Text Snippet</th>
+                                       <th>Dept</th>
+                                       <th>Category</th>
+                                       <th>Severity</th>
+                                       <th>Status</th>
+                                   </tr>
+                               </thead>
+                               <tbody id="complaints-table-body">
+                                   <!-- Table rows injected dynamically -->
+                               </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Column 2: Heatmap & Trend Chart -->
+                <div class="grid-col flex-col">
+                    <!-- Trend Chart -->
+                    <div class="card glass">
+                        <div class="card-header">
+                            <h3>📈 Time-Series Trend Explorer</h3>
+                            <span class="chart-legend-hint">Highlighting volume surges</span>
+                        </div>
+                        <div class="chart-container">
+                            <canvas id="trendChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Systemic Risk Heatmap -->
+                    <div class="card glass">
+                        <div class="card-header">
+                            <h3>🔥 Systemic Risk Heatmap</h3>
+                            <span class="tag-accent">Dept vs Category (Avg Severity x Vol)</span>
+                        </div>
+                        <div class="heatmap-container" id="heatmap-container">
+                            <!-- Custom SVG Heatmap injected here -->
+                        </div>
+                        <div id="heatmap-details" class="heatmap-details-box">
+                            💡 Hover over or click a cell to view systemic risk index details.
+                        </div>
+                        <div class="heatmap-legend">
+                            <span>Low Risk</span>
+                            <div class="legend-gradient"></div>
+                            <span>Critical Risk</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>
